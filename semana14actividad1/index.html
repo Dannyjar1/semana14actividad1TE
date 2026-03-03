@@ -1,0 +1,668 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Panel de Diagnóstico de Borde IoT | UIDE - Tecnologías Emergentes</title>
+  <meta name="description" content="Dashboard de resiliencia y alta disponibilidad para arquitectura IoT de borde con ESP32 y Raspberry Pi Gateway."/>
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet"/>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <link rel="stylesheet" href="assets/styles.css"/>
+</head>
+<body>
+  <!-- SIDEBAR -->
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-brand">
+      <div class="brand-icon">⬡</div>
+      <div>
+        <div class="brand-title">EdgeGuard</div>
+        <div class="brand-sub">IoT Resilience Panel</div>
+      </div>
+    </div>
+    <nav class="sidebar-nav">
+      <a href="#dashboard"  class="nav-item active" onclick="showSection('dashboard',this)">
+        <span class="nav-icon">📊</span><span>Dashboard</span>
+      </a>
+      <a href="#lwt"       class="nav-item" onclick="showSection('lwt',this)">
+        <span class="nav-icon">📋</span><span>Protocolo LWT</span>
+      </a>
+      <a href="#backoff"   class="nav-item" onclick="showSection('backoff',this)">
+        <span class="nav-icon">♻️</span><span>Backoff Exponencial</span>
+      </a>
+      <a href="#systemd"   class="nav-item" onclick="showSection('systemd',this)">
+        <span class="nav-icon">⚙️</span><span>Systemd Service</span>
+      </a>
+      <a href="#analysis"  class="nav-item" onclick="showSection('analysis',this)">
+        <span class="nav-icon">🔬</span><span>VM vs Hardware</span>
+      </a>
+    </nav>
+    <div class="sidebar-footer">
+      <div class="footer-label">UIDE · Sem 14 · 2026</div>
+      <div class="footer-label">Tecnologías Emergentes</div>
+    </div>
+  </aside>
+
+  <!-- MAIN -->
+  <main class="main-content">
+
+    <!-- ══════════════════════════════════════════════════
+         SECTION 1 – DASHBOARD
+    ══════════════════════════════════════════════════ -->
+    <section id="dashboard" class="section active">
+      <div class="section-header">
+        <h1>Dashboard de Salud del Sistema</h1>
+        <p class="section-desc">Monitoreo en tiempo real de la arquitectura IoT de borde. Los datos se simulan con variación estadística realista cada 2 segundos.</p>
+      </div>
+
+      <!-- STATUS BADGES -->
+      <div class="status-row">
+        <div class="status-card" id="badge-esp32">
+          <div class="status-dot dot-green" id="dot-esp32"></div>
+          <div>
+            <div class="status-name">ESP32 Sensor</div>
+            <div class="status-val" id="esp32-status">ONLINE</div>
+          </div>
+        </div>
+        <div class="status-card" id="badge-gateway">
+          <div class="status-dot dot-green" id="dot-gateway"></div>
+          <div>
+            <div class="status-name">Raspberry Pi Gateway</div>
+            <div class="status-val" id="gateway-status">ONLINE</div>
+          </div>
+        </div>
+        <div class="status-card" id="badge-broker">
+          <div class="status-dot dot-green" id="dot-broker"></div>
+          <div>
+            <div class="status-name">Broker MQTT</div>
+            <div class="status-val" id="broker-status">ONLINE</div>
+          </div>
+        </div>
+        <div class="status-card">
+          <div class="status-dot dot-blue pulse"></div>
+          <div>
+            <div class="status-name">Último Heartbeat</div>
+            <div class="status-val" id="last-heartbeat">--:--:--</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- METRICS GRID -->
+      <div class="metrics-grid">
+        <!-- Temperature Gauge -->
+        <div class="card card-gauge">
+          <div class="card-title">🌡️ Temperatura ESP32</div>
+          <div class="gauge-wrap">
+            <svg class="gauge-svg" viewBox="0 0 200 120">
+              <path d="M 20 110 A 90 90 0 0 1 180 110" fill="none" stroke="#1e293b" stroke-width="16" stroke-linecap="round"/>
+              <path id="gauge-arc" d="M 20 110 A 90 90 0 0 1 180 110" fill="none" stroke="url(#tempGrad)" stroke-width="16" stroke-linecap="round" stroke-dasharray="283" stroke-dashoffset="200"/>
+              <defs>
+                <linearGradient id="tempGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                  <stop offset="0%" stop-color="#22d3ee"/>
+                  <stop offset="50%" stop-color="#f59e0b"/>
+                  <stop offset="100%" stop-color="#ef4444"/>
+                </linearGradient>
+              </defs>
+              <text id="gauge-val" x="100" y="100" text-anchor="middle" fill="#f1f5f9" font-size="28" font-family="Inter" font-weight="700">--</text>
+              <text x="100" y="118" text-anchor="middle" fill="#94a3b8" font-size="10" font-family="Inter">°C</text>
+            </svg>
+          </div>
+          <div class="gauge-labels">
+            <span>0°</span><span>Normal: 20-35°</span><span>50°</span>
+          </div>
+          <div class="temp-meta">
+            <span>Min: <b id="temp-min">--</b>°C</span>
+            <span>Max: <b id="temp-max">--</b>°C</span>
+            <span>Prom: <b id="temp-avg">--</b>°C</span>
+          </div>
+        </div>
+
+        <!-- Latency Chart -->
+        <div class="card card-chart">
+          <div class="card-title">⚡ Latencia MQTT RTT
+            <span class="badge-current" id="latency-badge">-- ms</span>
+          </div>
+          <canvas id="latencyChart" height="140"></canvas>
+          <div class="chart-legend">
+            <span class="legend-dot" style="background:#38bdf8"></span>Latencia RTT (ms)
+            <span class="legend-dot" style="background:#f59e0b;margin-left:12px"></span>Umbral crítico (150ms)
+          </div>
+        </div>
+
+        <!-- Message Counter -->
+        <div class="card card-counter">
+          <div class="card-title">📨 Estadísticas de Mensajes</div>
+          <div class="counter-grid">
+            <div class="counter-item">
+              <div class="counter-val" id="msg-received">0</div>
+              <div class="counter-label">Recibidos</div>
+            </div>
+            <div class="counter-item">
+              <div class="counter-val c-green" id="msg-ok">0</div>
+              <div class="counter-label">QoS OK</div>
+            </div>
+            <div class="counter-item">
+              <div class="counter-val c-amber" id="msg-retry">0</div>
+              <div class="counter-label">Reintentos</div>
+            </div>
+            <div class="counter-item">
+              <div class="counter-val c-red" id="msg-lost">0</div>
+              <div class="counter-label">Perdidos</div>
+            </div>
+          </div>
+          <div class="loss-bar-wrap">
+            <div class="loss-bar-label">Tasa de pérdida: <b id="loss-rate">0%</b></div>
+            <div class="loss-bar-bg"><div class="loss-bar-fill" id="loss-bar-fill"></div></div>
+          </div>
+        </div>
+
+        <!-- Uptime Card -->
+        <div class="card card-uptime">
+          <div class="card-title">⏱️ Uptime del Sistema</div>
+          <div class="uptime-item">
+            <span class="uptime-label">ESP32 Sensor</span>
+            <div class="uptime-bar-bg"><div class="uptime-bar-fill" id="esp32-upbar" style="width:100%"></div></div>
+            <span class="uptime-pct" id="esp32-uptime">100%</span>
+          </div>
+          <div class="uptime-item">
+            <span class="uptime-label">RPi Gateway</span>
+            <div class="uptime-bar-bg"><div class="uptime-bar-fill" id="gw-upbar" style="width:100%"></div></div>
+            <span class="uptime-pct" id="gw-uptime">100%</span>
+          </div>
+          <div class="uptime-item">
+            <span class="uptime-label">Broker MQTT</span>
+            <div class="uptime-bar-bg"><div class="uptime-bar-fill" id="broker-upbar" style="width:100%"></div></div>
+            <span class="uptime-pct" id="broker-uptime">100%</span>
+          </div>
+          <div class="simulate-btns">
+            <button class="btn btn-danger" onclick="simulateDisconnect()">⚡ Simular Desconexión</button>
+            <button class="btn btn-success" onclick="simulateReconnect()">🔄 Reconectar</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- MQTT LOG -->
+      <div class="card card-log">
+        <div class="card-title">📡 Log de Mensajes MQTT
+          <button class="btn btn-sm" onclick="clearLog()">Limpiar</button>
+        </div>
+        <div class="log-container" id="mqtt-log"></div>
+      </div>
+    </section>
+
+    <!-- ══════════════════════════════════════════════════
+         SECTION 2 – LWT
+    ══════════════════════════════════════════════════ -->
+    <section id="lwt" class="section hidden">
+      <div class="section-header">
+        <h1>Protocolo LWT — Last Will and Testament</h1>
+        <p class="section-desc">Mecanismo de MQTT que garantiza la notificación automática a toda la red cuando un cliente se desconecta inesperadamente.</p>
+      </div>
+
+      <div class="two-col">
+        <div class="card">
+          <div class="card-title">📖 Concepto</div>
+          <p class="prose">El <strong>Last Will and Testament (LWT)</strong> es una funcionalidad del protocolo MQTT que permite a un cliente registrar en el broker un mensaje especial en el momento de conectarse. Este mensaje <em>solo se publica</em> si la conexión se interrumpe de forma <strong>inesperada</strong> (timeout del keepalive, corte de red, fallo de hardware) — nunca si el cliente se desconecta limpiamente con un paquete DISCONNECT.</p>
+          <p class="prose">El broker almacena silenciosamente el mensaje LWT. Al detectar que el cliente dejó de responder a los pings de keepalive, publica automáticamente el LWT en el topic configurado, alertando a todos los suscriptores.</p>
+          <div class="info-box">
+            <strong>Caso de uso clave:</strong> cuando la Raspberry Pi Gateway se apaga accidentalmente (corte de luz, kernel panic, etc.), el broker detecta el timeout y publica el LWT en <code>gateway/status</code> con payload <code>offline</code>, notificando al sistema central y disparando alarmas.
+          </div>
+
+          <div class="card-title" style="margin-top:1.5rem">⚙️ Parámetros LWT en Python (Paho MQTT)</div>
+          <pre class="code-block"><code>import paho.mqtt.client as mqtt
+
+client = mqtt.Client(client_id="rpi-gateway-01")
+
+# Configurar LWT ANTES de conectar
+client.will_set(
+    topic    = "gateway/status",   # Topic donde se publicará
+    payload  = "offline",          # Mensaje de última voluntad
+    qos      = 1,                  # Al menos una entrega
+    retain   = True                # Broker retiene el mensaje
+)
+
+client.connect("broker.local", 1883, keepalive=60)
+# ↑ keepalive: si no hay ping en 60s → broker asume dead
+#              y publica el LWT automáticamente</code></pre>
+        </div>
+
+        <div class="card">
+          <div class="card-title">📋 Parámetros del Mensaje LWT</div>
+          <table class="data-table">
+            <thead><tr><th>Parámetro</th><th>Descripción</th><th>Valor típico</th></tr></thead>
+            <tbody>
+              <tr><td><code>topic</code></td><td>Topic donde se publica el LWT</td><td><code>devices/{id}/status</code></td></tr>
+              <tr><td><code>payload</code></td><td>Contenido del mensaje</td><td><code>"offline"</code> / JSON</td></tr>
+              <tr><td><code>qos</code></td><td>Calidad de servicio</td><td>1 (at least once)</td></tr>
+              <tr><td><code>retain</code></td><td>Broker retiene para nuevos suscriptores</td><td><code>True</code></td></tr>
+              <tr><td><code>keepalive</code></td><td>Intervalo de ping (segundos)</td><td>60s</td></tr>
+            </tbody>
+          </table>
+
+          <div class="card-title" style="margin-top:1.5rem">✅ Publicación de mensaje "alive"</div>
+          <pre class="code-block"><code>def on_connect(client, userdata, flags, rc):
+    if rc == 0:
+        # Publicar que estamos online
+        # (sobrescribe cualquier LWT previo)
+        client.publish(
+            "gateway/status",
+            "online",
+            qos=1,
+            retain=True
+        )
+        print("Gateway conectado y anunciado")
+
+client.on_connect = on_connect</code></pre>
+        </div>
+      </div>
+
+      <!-- LWT FLOWCHART -->
+      <div class="card" style="margin-top:1.5rem">
+        <div class="card-title">🔄 Diagrama de Flujo — Fallo Accidental del Gateway</div>
+        <div class="flowchart-wrap">
+          <div class="flow-nodes">
+            <div class="flow-node node-blue" id="fn1">
+              <div class="fn-icon">📡</div>
+              <div class="fn-label">Gateway conecta<br/>al Broker MQTT</div>
+              <div class="fn-sub">Registra LWT:<br/><code>gateway/status → "offline"</code></div>
+            </div>
+            <div class="flow-arrow">↓</div>
+            <div class="flow-node node-green" id="fn2">
+              <div class="fn-icon">✅</div>
+              <div class="fn-label">Operación Normal</div>
+              <div class="fn-sub">Publica: <code>gateway/status = "online"</code><br/>Keepalive PING cada 60s</div>
+            </div>
+            <div class="flow-arrow">↓</div>
+            <div class="flow-node node-red" id="fn3">
+              <div class="fn-icon">⚡</div>
+              <div class="fn-label">Fallo Accidental</div>
+              <div class="fn-sub">Corte de luz / Kernel panic<br/>Sin paquete DISCONNECT</div>
+            </div>
+            <div class="flow-arrow">↓</div>
+            <div class="flow-node node-amber" id="fn4">
+              <div class="fn-icon">⏳</div>
+              <div class="fn-label">Broker detecta timeout</div>
+              <div class="fn-sub">Sin PING en 1.5× keepalive (90s)<br/>MQTT spec §3.1.2.10</div>
+            </div>
+            <div class="flow-arrow">↓</div>
+            <div class="flow-node node-red" id="fn5">
+              <div class="fn-icon">📢</div>
+              <div class="fn-label">Broker publica LWT</div>
+              <div class="fn-sub"><code>gateway/status = "offline"</code><br/>QoS 1, retain=True</div>
+            </div>
+            <div class="flow-arrow">↓</div>
+            <div class="flow-node node-blue" id="fn6">
+              <div class="fn-icon">🔔</div>
+              <div class="fn-label">Suscriptores notificados</div>
+              <div class="fn-sub">Dashboard · Alertas · Sistema Central<br/>→ Disparar protocolo de recuperación</div>
+            </div>
+          </div>
+          <div class="flow-side">
+            <div class="flow-timeline">
+              <div class="tl-step tl-ok">T=0s: Gateway conecta y registra LWT</div>
+              <div class="tl-step tl-ok">T=0s: Publica "online" en gateway/status</div>
+              <div class="tl-step tl-ok">T+60s: PING/PONG keepalive normal</div>
+              <div class="tl-step tl-err">T+X: Fallo inesperado → sin PING</div>
+              <div class="tl-step tl-warn">T+X+90s: Broker declara cliente muerto</div>
+              <div class="tl-step tl-err">T+X+90s: Broker publica LWT "offline"</div>
+              <div class="tl-step tl-info">T+X+90s+: Todos los suscriptores alertados</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ══════════════════════════════════════════════════
+         SECTION 3 – BACKOFF EXPONENCIAL
+    ══════════════════════════════════════════════════ -->
+    <section id="backoff" class="section hidden">
+      <div class="section-header">
+        <h1>Algoritmo de Backoff Exponencial</h1>
+        <p class="section-desc">Estrategia de reconexión inteligente que evita saturar el broker MQTT y la red durante fallos, espaciando los intentos de forma progresiva.</p>
+      </div>
+
+      <div class="card">
+        <div class="card-title">📌 ¿Por qué es vital en sistemas distribuidos?</div>
+        <p class="prose">En un sistema IoT con decenas de dispositivos, si todos intentan reconectarse simultáneamente cada segundo después de un fallo del broker, se genera una <strong>tormenta de conexiones</strong> que puede: (1) saturar el CPU del broker al momento de recuperarse, (2) consumir ancho de banda innecesariamente, y (3) impedir que el broker se estabilice, creando un ciclo de fallos.</p>
+        <p class="prose">El <strong>backoff exponencial</strong> resuelve esto haciendo que cada intento fallido <em>duplique</em> el tiempo de espera: 1s → 2s → 4s → 8s → 16s → ... hasta un máximo definido (ej. 300s). Esto distribuye la carga en el tiempo y permite que la infraestructura se recupere antes de recibir nuevas conexiones.</p>
+      </div>
+
+      <div class="two-col" style="margin-top:1rem">
+        <div class="card">
+          <div class="card-title">📝 Pseudocódigo</div>
+          <pre class="code-block pseudo"><code>ALGORITMO BackoffExponencial:
+
+  CONSTANTES:
+    BASE_DELAY     = 1      (segundos)
+    MULTIPLICADOR  = 2
+    MAX_DELAY      = 300    (5 minutos)
+    MAX_INTENTOS   = ∞      (reintentar indefinidamente)
+    JITTER         = 0.25   (±25% aleatorio)
+
+  VARIABLES:
+    intento    ← 0
+    delay      ← BASE_DELAY
+    conectado  ← FALSO
+
+  MIENTRAS NO conectado:
+
+    intento ← intento + 1
+    IMPRIMIR "Intento #" + intento + " en " + delay + "s"
+
+    ESPERAR delay segundos
+
+    INTENTAR conectar_al_broker()
+    SI conexión exitosa:
+      conectado ← VERDADERO
+      intento   ← 0
+      delay     ← BASE_DELAY
+      IMPRIMIR "✅ Conectado exitosamente"
+    SINO:
+      jitter_val ← aleatorio(-JITTER, +JITTER) × delay
+      delay      ← MIN(delay × MULTIPLICADOR + jitter_val,
+                       MAX_DELAY)
+      IMPRIMIR "❌ Fallo. Próximo intento en " + delay + "s"
+
+  FIN MIENTRAS</code></pre>
+        </div>
+
+        <div class="card">
+          <div class="card-title">🐍 Código Funcional Python</div>
+          <pre class="code-block python"><code>import time
+import random
+import paho.mqtt.client as mqtt
+
+# ──────────────────────────────────────────
+# Configuración del algoritmo
+# ──────────────────────────────────────────
+BASE_DELAY   = 1      # segundos iniciales
+MULTIPLIER   = 2      # factor de crecimiento
+MAX_DELAY    = 300    # tope máximo (5 min)
+JITTER_RANGE = 0.25   # variación aleatoria ±25%
+
+BROKER_HOST  = "192.168.1.100"
+BROKER_PORT  = 1883
+
+# ──────────────────────────────────────────
+def connect_with_backoff(client: mqtt.Client):
+    """Reconecta con backoff exponencial + jitter."""
+    delay   = BASE_DELAY
+    attempt = 0
+
+    while True:
+        attempt += 1
+        print(f"[Backoff] Intento #{attempt} – esperando {delay:.1f}s")
+        time.sleep(delay)
+
+        try:
+            client.connect(BROKER_HOST, BROKER_PORT,
+                           keepalive=60)
+            client.loop_start()
+            print(f"[Backoff] ✅ Conectado en intento #{attempt}")
+            return True          # salir del loop
+
+        except Exception as err:
+            print(f"[Backoff] ❌ Fallo: {err}")
+
+            # Calcular próximo delay con jitter
+            jitter  = random.uniform(-JITTER_RANGE,
+                                      JITTER_RANGE) * delay
+            delay   = min(delay * MULTIPLIER + jitter,
+                          MAX_DELAY)
+            print(f"[Backoff] Próximo intento en {delay:.1f}s")
+
+# ──────────────────────────────────────────
+def on_disconnect(client, userdata, rc):
+    """Callback: reconectar automáticamente al perder conexión."""
+    if rc != 0:   # 0 = desconexión limpia
+        print("[MQTT] Desconexión inesperada. Iniciando backoff...")
+        connect_with_backoff(client)
+
+# ──────────────────────────────────────────
+if __name__ == "__main__":
+    client = mqtt.Client(client_id="rpi-gateway-01")
+    client.will_set("gateway/status", "offline",
+                    qos=1, retain=True)
+    client.on_disconnect = on_disconnect
+
+    connect_with_backoff(client)   # primera conexión
+    client.loop_forever()          # mantener vivo</code></pre>
+        </div>
+      </div>
+
+      <!-- Simulación visual -->
+      <div class="card" style="margin-top:1rem">
+        <div class="card-title">🎮 Simulación Visual del Backoff
+          <button class="btn btn-primary" id="btn-backoff" onclick="runBackoffDemo()">▶ Ejecutar Simulación</button>
+          <button class="btn btn-sm" onclick="resetBackoff()">↺ Reiniciar</button>
+        </div>
+        <div class="backoff-viz" id="backoff-viz"></div>
+        <div class="backoff-chart-wrap">
+          <canvas id="backoffChart" height="140"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- ══════════════════════════════════════════════════
+         SECTION 4 – SYSTEMD
+    ══════════════════════════════════════════════════ -->
+    <section id="systemd" class="section hidden">
+      <div class="section-header">
+        <h1>Persistencia con Systemd</h1>
+        <p class="section-desc">Convierte tu script de procesamiento en un servicio del sistema operativo que se inicia automáticamente al encender la Raspberry Pi.</p>
+      </div>
+
+      <div class="card">
+        <div class="card-title">📖 ¿Qué es Systemd?</div>
+        <p class="prose"><strong>Systemd</strong> es el gestor de sistema e inicialización estándar de la mayoría de distribuciones Linux modernas (incluida Raspberry Pi OS). Controla el ciclo de vida de los <em>servicios</em> (daemons): cuándo arrancan, en qué orden, qué hacer si fallan, y cómo registrar sus logs.</p>
+        <p class="prose">Para un sistema IoT de borde, es fundamental que el script de procesamiento MQTT se autoinicie sin intervención humana después de un reinicio por corte de luz o actualización del sistema.</p>
+      </div>
+
+      <div class="two-col" style="margin-top:1rem">
+        <div class="card">
+          <div class="card-title">📄 Archivo de Servicio: <code>mqtt-gateway.service</code></div>
+          <pre class="code-block"><code># Ubicación: /etc/systemd/system/mqtt-gateway.service
+
+[Unit]
+Description=MQTT Gateway IoT - Procesamiento de datos de borde
+Documentation=https://github.com/tu-usuario/iot-gateway
+After=network-online.target mosquitto.service
+Wants=network-online.target
+Requires=mosquitto.service
+
+[Service]
+Type=simple
+User=pi
+Group=pi
+WorkingDirectory=/home/pi/iot-gateway
+
+# Script principal con backoff exponencial
+ExecStart=/usr/bin/python3 /home/pi/iot-gateway/gateway.py
+
+# Reinicio automático ante cualquier fallo
+Restart=always
+RestartSec=10s       # esperar 10s antes de reintentar
+
+# Variables de entorno
+Environment="MQTT_BROKER=localhost"
+Environment="MQTT_PORT=1883"
+Environment="LOG_LEVEL=INFO"
+
+# Límites de recursos
+MemoryMax=256M
+CPUQuota=50%
+
+# Redirigir logs al journal de systemd
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=mqtt-gateway
+
+# Tiempo máximo para arrancar (evitar bloqueos)
+TimeoutStartSec=30s
+
+[Install]
+WantedBy=multi-user.target</code></pre>
+        </div>
+
+        <div class="card">
+          <div class="card-title">💻 Comandos de Gestión</div>
+
+          <div class="cmd-group">
+            <div class="cmd-label">1. Copiar el archivo de servicio</div>
+            <pre class="code-block shell"><code>sudo cp mqtt-gateway.service \
+     /etc/systemd/system/mqtt-gateway.service</code></pre>
+          </div>
+
+          <div class="cmd-group">
+            <div class="cmd-label">2. Recargar la configuración de systemd</div>
+            <pre class="code-block shell"><code>sudo systemctl daemon-reload</code></pre>
+          </div>
+
+          <div class="cmd-group">
+            <div class="cmd-label">3. Habilitar inicio automático en el boot</div>
+            <pre class="code-block shell"><code>sudo systemctl enable mqtt-gateway.service</code></pre>
+          </div>
+
+          <div class="cmd-group">
+            <div class="cmd-label">4. Iniciar el servicio inmediatamente</div>
+            <pre class="code-block shell"><code>sudo systemctl start mqtt-gateway.service</code></pre>
+          </div>
+
+          <div class="cmd-group">
+            <div class="cmd-label">5. Verificar estado del servicio</div>
+            <pre class="code-block shell"><code>sudo systemctl status mqtt-gateway.service</code></pre>
+          </div>
+
+          <div class="cmd-group">
+            <div class="cmd-label">6. Ver logs en tiempo real</div>
+            <pre class="code-block shell"><code>journalctl -u mqtt-gateway.service -f</code></pre>
+          </div>
+
+          <div class="cmd-group">
+            <div class="cmd-label">7. Detener / Reiniciar / Deshabilitar</div>
+            <pre class="code-block shell"><code>sudo systemctl stop    mqtt-gateway.service
+sudo systemctl restart mqtt-gateway.service
+sudo systemctl disable mqtt-gateway.service</code></pre>
+          </div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:1rem">
+        <div class="card-title">🔑 Explicación de Directivas Clave</div>
+        <table class="data-table">
+          <thead><tr><th>Directiva</th><th>Sección</th><th>Propósito</th></tr></thead>
+          <tbody>
+            <tr><td><code>After=network-online.target</code></td><td>[Unit]</td><td>Espera hasta que la red esté disponible antes de arrancar (vital para MQTT)</td></tr>
+            <tr><td><code>Requires=mosquitto.service</code></td><td>[Unit]</td><td>Fuerza que el broker local esté corriendo antes que el gateway</td></tr>
+            <tr><td><code>Restart=always</code></td><td>[Service]</td><td>Reinicia el proceso automáticamente si falla por cualquier razón</td></tr>
+            <tr><td><code>RestartSec=10s</code></td><td>[Service]</td><td>Espera 10 segundos entre reinicios (evita loops rápidos)</td></tr>
+            <tr><td><code>User=pi</code></td><td>[Service]</td><td>Ejecuta con privilegios mínimos (no como root = más seguro)</td></tr>
+            <tr><td><code>MemoryMax=256M</code></td><td>[Service]</td><td>Limita RAM para proteger otros servicios del sistema</td></tr>
+            <tr><td><code>WantedBy=multi-user.target</code></td><td>[Install]</td><td>Se activa en el runlevel normal (multi-usuario con red)</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ══════════════════════════════════════════════════
+         SECTION 5 – ANÁLISIS VM VS HARDWARE
+    ══════════════════════════════════════════════════ -->
+    <section id="analysis" class="section hidden">
+      <div class="section-header">
+        <h1>Análisis: Emulación VM vs Hardware Real</h1>
+        <p class="section-desc">Reflexión técnica sobre las diferencias fundamentales entre usar una máquina virtual y una Raspberry Pi física para sistemas IoT de borde.</p>
+      </div>
+
+      <div class="card">
+        <div class="card-title">⚖️ Tabla Comparativa</div>
+        <table class="data-table comparison">
+          <thead>
+            <tr>
+              <th>Aspecto</th>
+              <th class="col-vm">💻 VM (VirtualBox/VMware)</th>
+              <th class="col-hw">🖥️ Raspberry Pi (Hardware Real)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Acceso a GPIO</strong></td>
+              <td class="col-vm col-bad">❌ Imposible directamente. El hipervisor no expone los pines físicos del host. Requiere workarounds complejos (USB-serial, GPIO over network).</td>
+              <td class="col-hw col-good">✅ Acceso nativo a 40 pines GPIO via /dev/gpiomem. Bibliotecas directas: pigpio, RPi.GPIO, gpiozero.</td>
+            </tr>
+            <tr>
+              <td><strong>Latencia de Red</strong></td>
+              <td class="col-vm col-bad">⚠️ +3ms a +15ms adicionales por NAT/bridge del hipervisor. La virtualización de la NIC introduce jitter variable que afecta las mediciones de latencia MQTT RTT.</td>
+              <td class="col-hw col-good">✅ Latencia mínima y predecible. Acceso directo al hardware de red (Ethernet Gigabit o Wi-Fi nativo). Jitter &lt;1ms en red local.</td>
+            </tr>
+            <tr>
+              <td><strong>Latencia de I/O</strong></td>
+              <td class="col-vm col-bad">⚠️ Disco virtualizado (VMDK/VDI) añade 5-30ms por operación. Las escrituras síncronas (logs, BD) son considerablemente más lentas.</td>
+              <td class="col-hw col-good">✅ SD Card real (aunque más lenta que SSD). Para producción: usar SSD por USB3 o microSD A2 para reducir latencia.</td>
+            </tr>
+            <tr>
+              <td><strong>Tiempo Real (RT)</strong></td>
+              <td class="col-vm col-bad">❌ Imposible garantizar timing preciso. El hipervisor puede pausar la VM arbitrariamente para servir al host OS. Inadecuado para control de motores, PWM de alta frecuencia.</td>
+              <td class="col-hw col-good">✅ Con kernel PREEMPT_RT instalado, latencias de interrupción &lt;100µs. Adecuado para la mayoría de aplicaciones IoT industriales.</td>
+            </tr>
+            <tr>
+              <td><strong>USB / Hardware externo</strong></td>
+              <td class="col-vm col-warn">⚠️ Passthrough USB disponible pero con limitaciones: solo USB2 completo en VirtualBox, requiere configuración manual de permisos.</td>
+              <td class="col-hw col-good">✅ Soporte nativo USB2/3. Conecta directamente módulos I2C, SPI, UART, cámaras CSI, etc.</td>
+            </tr>
+            <tr>
+              <td><strong>Consumo energético</strong></td>
+              <td class="col-vm col-bad">❌ La VM requiere un host PC: 100-400W de consumo. Inviable para despliegue en campo alimentado por batería/solar.</td>
+              <td class="col-hw col-good">✅ RPi 4: 3-8W típico. Ideal para sistemas autónomos con panel solar de 10W y batería LiPo.</td>
+            </tr>
+            <tr>
+              <td><strong>Desarrollo y Testing</strong></td>
+              <td class="col-vm col-good">✅ Excelente para desarrollo inicial. Snapshots para rollback, fácil compartir imágenes, no requiere hardware adicional.</td>
+              <td class="col-hw col-warn">⚠️ Ciclos de desarrollo más lentos. Requiere acceso físico o SSH. Flashing de SD más lento que clonar VM.</td>
+            </tr>
+            <tr>
+              <td><strong>Costo</strong></td>
+              <td class="col-vm col-good">✅ Gratis (VirtualBox) + costo del host PC ya existente.</td>
+              <td class="col-hw col-warn">⚠️ Raspberry Pi 4 4GB: ~$55 USD + accesorios. Inversión requerida por unidad desplegada.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="two-col" style="margin-top:1rem">
+        <div class="card">
+          <div class="card-title">🔬 Impacto del Hipervisor en Latencia MQTT</div>
+          <p class="prose">En pruebas realizadas por la comunidad IoT, la latencia de mensajes MQTT RTT en una VM bajo VirtualBox en modo NAT muestra una distribución típica de <strong>8-25ms</strong> para mensajes locales, mientras que en hardware real la distribución es de <strong>1-4ms</strong>.</p>
+          <p class="prose">El problema principal es la <strong>virtualización de NIC</strong>: el hipervisor traduce las interrupciones de red del guest OS, añadiendo hasta dos context-switches adicionales por paquete. En redes con alta frecuencia de mensajes MQTT (>100 msg/s), este overhead se vuelve crítico.</p>
+          <div class="info-box warning">
+            <strong>⚠️ Efecto en mediciones:</strong> Las latencias medidas en el dashboard durante emulación en VM incluyen de 5-15ms de overhead artificial del hipervisor, lo que distorsiona el análisis de rendimiento real del protocolo MQTT.
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">💡 Recomendaciones de Migración</div>
+          <div class="rec-list">
+            <div class="rec-item">
+              <div class="rec-phase">FASE 1 · Desarrollo</div>
+              <p>Usar VM para prototipar rápidamente. VirtualBox en modo Bridge (no NAT) para tener IP real y reducir latencia de red.</p>
+            </div>
+            <div class="rec-item">
+              <div class="rec-phase">FASE 2 · Integración</div>
+              <p>Migrar a Raspberry Pi emulada con QEMU + imagen oficial de Raspberry Pi OS. Acceso a arquitectura ARM real sin hardware físico aún.</p>
+            </div>
+            <div class="rec-item">
+              <div class="rec-phase">FASE 3 · Producción</div>
+              <p>Despliegue en Raspberry Pi 4/5 física. Usar <code>systemd</code> para persistencia y <code>docker</code> para aislar los servicios del gateway.</p>
+            </div>
+          </div>
+          <div class="info-box success">
+            <strong>✅ Conclusión:</strong> La VM es valiosa para el aprendizaje y desarrollo, pero para un sistema IoT profesional de borde con acceso a GPIO, temporización precisa y bajo consumo energético, el hardware real es <em>indispensable</em>.
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <script src="assets/dashboard.js"></script>
+</body>
+</html>
